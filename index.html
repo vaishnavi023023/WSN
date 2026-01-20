@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ESP32 Audio Controller</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { background-color: #121212; color: #fff; font-family: sans-serif; text-align: center; padding-top: 40px; margin: 0; }
+    .card { max-width: 400px; margin: auto; background: #1e1e1e; padding: 30px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+    h1 { color: #e50914; margin-bottom: 5px; }
+    p { color: #bbb; }
+    input[type=text] { width: 100%; padding: 12px; margin: 10px 0; border: none; border-radius: 5px; background: #333; color: white; font-size: 16px; box-sizing: border-box;}
+    button { width: 100%; background-color: #e50914; color: white; padding: 14px; margin-top: 10px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; }
+    button:hover { background-color: #b20710; }
+    
+    /* Status Styles */
+    .status-box { margin-top: 20px; padding: 15px; border-radius: 5px; display: none; }
+    .searching { background: #333; border: 1px solid #555; }
+    .found { background: #1f3a1f; border: 1px solid #4CAF50; color: #4CAF50; }
+    .error { background: #3a1f1f; border: 1px solid #e50914; color: #e50914; }
+
+    /* Spinner Animation */
+    .loader { border: 4px solid #333; border-top: 4px solid #e50914; border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; margin: 10px auto; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h1>🕷️ Spiderman Audio</h1>
+  <p>Connect to your Bluetooth Speaker</p>
+  
+  <input type="text" id="espIp" placeholder="ESP32 IP (e.g. 192.168.1.5)" style="margin-bottom: 20px; border: 1px solid #555;">
+  
+  <input type="text" id="deviceName" placeholder="Device Name (e.g. JBL GO 3)">
+  <button onclick="startSearch()">CONNECT</button>
+
+  <div id="statusBox" class="status-box">
+    <div id="spinner" class="loader"></div>
+    <div id="statusText"></div>
+  </div>
+</div>
+
+<script>
+  let pollingInterval;
+
+  function startSearch() {
+    var ip = document.getElementById("espIp").value;
+    var name = document.getElementById("deviceName").value;
+    
+    if(ip === "") { alert("Please enter the ESP32 IP address!"); return; }
+    if(name === "") { alert("Please enter a device name!"); return; }
+
+    // Ensure the IP has http://
+    if(!ip.startsWith("http")) { ip = "http://" + ip; }
+
+    // Update UI
+    document.getElementById("statusBox").style.display = "block";
+    document.getElementById("statusBox").className = "status-box searching";
+    document.getElementById("statusText").innerText = "Scanning for '" + name + "'...";
+    document.getElementById("spinner").style.display = "block";
+
+    // Send command to ESP32
+    // We use the IP you typed + /search
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", ip + "/search", true);
+    xhr.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
+    xhr.send("device_name=" + name);
+
+    // Start checking status every 1 second
+    if (pollingInterval) clearInterval(pollingInterval);
+    pollingInterval = setInterval(() => checkStatus(ip), 1000);
+  }
+
+  function checkStatus(baseUrl) {
+    fetch(baseUrl + '/status-api')
+      .then(response => response.text())
+      .then(data => {
+        console.log("Status: " + data);
+        
+        if (data === "FOUND") {
+          clearInterval(pollingInterval);
+          document.getElementById("statusBox").className = "status-box found";
+          document.getElementById("statusText").innerHTML = "<b>Device Found!</b><br>Connecting & Stopping Wi-Fi...";
+          document.getElementById("spinner").style.display = "none";
+        } 
+        else if (data === "NOT_FOUND") {
+          clearInterval(pollingInterval);
+          document.getElementById("statusBox").className = "status-box error";
+          document.getElementById("statusText").innerText = "Device Not Available.";
+          document.getElementById("spinner").style.display = "none";
+        }
+      })
+      .catch(error => {
+        console.log("Connection failed: " + error);
+        // Don't show error immediately as it might just be a network blip
+      });
+  }
+</script>
+
+</body>
+</html>
